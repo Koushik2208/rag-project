@@ -1,14 +1,7 @@
-// https://p.ip.fi/l2IQ
 import { useState, useEffect, useRef } from "react";
 
 // ── Config ──────────────────────────────────────────────────────────────
-// Set VITE_API_URL in your .env file:
-//   development: http://localhost:3000
-//   production:  https://api.yourdomain.com
 const API = import.meta.env.VITE_API_URL;
-
-// One session ID per browser session — isolates this user's
-// document from everyone else's in the database
 const SESSION_ID = crypto.randomUUID();
 
 // ── CDN libs for reading PDF and DOCX in the browser ───────────────────
@@ -64,10 +57,6 @@ export default function App() {
   const scrollRef = useRef(null);
 
   useEffect(() => {
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=JetBrains+Mono:wght@400;500&display=swap";
-    document.head.appendChild(link);
     (async () => {
       try {
         await Promise.all([loadScript(PDFJS), loadScript(MAMMOTH)]);
@@ -83,7 +72,6 @@ export default function App() {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages]);
 
-  // ── Upload: extract text in browser → send to Express /index ───────────
   async function handleFile(e) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -106,7 +94,7 @@ export default function App() {
       const data = await res.json();
 
       setIndexed(true);
-      setStatus(`"${file.name}" indexed — ${data.chunks} chunks. Ask anything about it.`);
+      setStatus(`"${file.name}" — ${data.chunks} chunks indexed. Ask anything about it.`);
     } catch (err) {
       setStatus("Error: " + err.message);
     } finally {
@@ -115,7 +103,6 @@ export default function App() {
     }
   }
 
-  // ── Chat: send question to Express /chat → get answer ──────────────────
   async function ask() {
     const q = question.trim();
     if (!q || !indexed || busy) return;
@@ -138,17 +125,23 @@ export default function App() {
     }
   }
 
-  // ── Render ──────────────────────────────────────────────────────────────
+  const isError = status.startsWith("Error") || status.startsWith("Failed");
+
   return (
-    <div style={S.page}>
+    <div className="lj-page" style={S.page}>
       <div style={S.wrap}>
 
+        {/* ── Header ── */}
         <header style={S.header}>
           <h1 style={S.h1}>Chat with your file</h1>
-          <p style={S.sub}>upload a PDF or DOCX and ask questions about it</p>
+          <p style={S.sub}>Upload a document and interrogate it.</p>
         </header>
 
-        <label style={{ ...S.drop, opacity: libsReady && !busy ? 1 : 0.5 }}>
+        {/* ── Drop zone ── */}
+        <label
+          className="drop-zone"
+          style={{ ...S.drop, opacity: libsReady && !busy ? 1 : 0.45 }}
+        >
           <input
             type="file"
             accept=".pdf,.docx,.txt,.md"
@@ -158,48 +151,57 @@ export default function App() {
           />
           <span style={S.dropTitle}>{fileName || "Choose a file"}</span>
           <span style={S.dropHint}>
-            {libsReady ? "PDF · DOCX · TXT · MD" : "loading parsers…"}
+            {libsReady ? "PDF · DOCX · TXT · MD" : "Loading parsers…"}
           </span>
         </label>
 
+        {/* ── Status ── */}
         {status && (
-          <div style={{ ...S.status, color: status.startsWith("Error") ? "#b0432a" : teal }}>
+          <div style={{ ...S.status, color: isError ? C.error : C.onSurfaceVariant }}>
             {status}
           </div>
         )}
 
+        {/* ── Chat panel ── */}
         <div style={S.chat}>
+
+          {/* Messages */}
           <div style={S.messages} ref={scrollRef}>
             {messages.length === 0 && (
               <div style={S.placeholder}>
-                {indexed ? "Ask a question about your file." : "Upload a file to begin."}
+                {indexed ? "Ask a question about your document." : "Upload a file to begin."}
               </div>
             )}
+
             {messages.map((m, i) => (
-              <div key={i} style={{ ...S.msg, alignSelf: m.role === "user" ? "flex-end" : "flex-start" }}>
-                <div style={S.who}>
-                  {m.role === "user" ? "you" : m.role === "error" ? "error" : "assistant"}
-                </div>
+              <div key={i} style={S.msgRow}>
+                <span style={S.who}>
+                  {m.role === "user" ? "You" : m.role === "error" ? "Error" : "Assistant"}
+                </span>
                 <div style={{
-                  ...S.bubble,
-                  ...(m.role === "user" ? S.bubbleUser :
-                    m.role === "error" ? S.bubbleErr : S.bubbleBot),
+                  ...S.textBlock,
+                  ...(m.role === "user" ? S.blockUser :
+                    m.role === "error" ? S.blockErr : S.blockBot),
                 }}>
                   {m.content}
                 </div>
               </div>
             ))}
+
             {busy && messages[messages.length - 1]?.role === "user" && (
-              <div style={{ ...S.msg, alignSelf: "flex-start" }}>
-                <div style={S.who}>assistant</div>
-                <div style={{ ...S.bubble, ...S.bubbleBot, color: soft }}>thinking…</div>
+              <div style={S.msgRow}>
+                <span style={S.who}>Assistant</span>
+                <div style={{ ...S.textBlock, ...S.blockBot }}>
+                  <em style={{ color: C.onSurfaceVariant, fontStyle: "italic" }}>thinking…</em>
+                </div>
               </div>
             )}
           </div>
 
+          {/* Composer */}
           <div style={S.composer}>
             <input
-              style={S.composerInput}
+              className="composer-input"
               placeholder={indexed ? "Ask a question…" : "Upload a file first"}
               value={question}
               disabled={!indexed || busy}
@@ -207,71 +209,218 @@ export default function App() {
               onKeyDown={(e) => e.key === "Enter" && ask()}
             />
             <button
-              style={{ ...S.askBtn, opacity: indexed && !busy ? 1 : 0.4 }}
+              style={{ ...S.askBtn, opacity: indexed && !busy ? 1 : 0.35 }}
               onClick={ask}
               disabled={!indexed || busy}
             >
-              {busy ? "…" : "Ask"}
+              Ask
             </button>
           </div>
         </div>
 
+        {/* ── Footnote ── */}
         <p style={S.footnote}>
-          Your file is read locally — only plain text is sent to the backend for processing.
+          † Your file is processed locally in the browser — only extracted plain text reaches the server.
         </p>
       </div>
     </div>
   );
 }
 
+// ── Design tokens (from DESIGN.md — "The Editorial Monolith") ──────────
+const C = {
+  ochre: "#CC7722",   // primary CTA / accent
+  ink: "#1a1c1c",   // deepest text / borders
+  inkFaint: "rgba(26,28,28,0.10)", // subtle structural borders
+  background: "#f9f9f9",   // page / secondary surfaces
+  surface: "#ffffff",   // white workspace panel
+  surfaceDim: "#f3f3f3",   // hover state
+  onSurface: "#1a1c1c",
+  onSurfaceVariant: "#444748",
+  outline: "#747878",
+  outlineVariant: "#c4c7c8",
+  error: "#ba1a1a",
+  errorContainer: "#ffdad6",
+  onError: "#93000a",
+};
+
+const serif = "'Playfair Display', serif";
+const sans = "'Inter', sans-serif";
+const mono = "'Courier Prime', monospace";
+
 // ── Styles ──────────────────────────────────────────────────────────────
-const ink = "#1b1b1f";
-const soft = "#6b6b73";
-const line = "#e3e1da";
-const teal = "#0d7066";
-const paper = "#faf9f5";
-const mono = "'JetBrains Mono', monospace";
-const sans = "'Bricolage Grotesque', sans-serif";
-
 const S = {
-  page: { minHeight: "100vh", background: paper, color: ink, fontFamily: sans, padding: "32px 16px" },
+  page: {
+    minHeight: "100vh",
+    background: C.background,
+    color: C.onSurface,
+    fontFamily: sans,
+  },
   wrap: { maxWidth: 720, margin: "0 auto" },
-  header: { borderBottom: `2px solid ${ink}`, paddingBottom: 14, marginBottom: 22 },
-  h1: { fontFamily: sans, fontWeight: 700, fontSize: 34, margin: 0, letterSpacing: "-1px" },
-  sub: { color: soft, margin: "6px 0 0", fontSize: 15 },
 
+  header: {
+    borderBottom: `1px solid ${C.ink}`,  // full-opacity border for high-focus
+    paddingBottom: 24,
+    marginBottom: 48,
+  },
+  h1: {
+    fontFamily: serif,
+    fontWeight: 700,
+    fontSize: 48,
+    lineHeight: "56px",
+    letterSpacing: "-0.01em",
+    color: C.ink,
+  },
+  sub: {
+    fontFamily: sans,
+    fontWeight: 400,
+    fontSize: 16,
+    lineHeight: "24px",
+    letterSpacing: "0.015em",
+    color: C.onSurfaceVariant,
+    marginTop: 8,
+  },
+
+  // Drop zone — #f9f9f9 bg with dashed 1px border, label-caps inside
   drop: {
-    display: "flex", flexDirection: "column", alignItems: "center", gap: 5,
-    cursor: "pointer", padding: "28px 20px", border: `2px dashed ${line}`,
-    borderRadius: 12, background: "#fff", marginBottom: 14, transition: "border-color 0.2s",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: 8,
+    cursor: "pointer",
+    padding: "40px 24px",
+    border: `1px dashed ${C.outline}`,
+    borderRadius: 0,
+    background: C.background,
+    marginBottom: 16,
+    transition: "border-color 0.15s",
   },
-  dropTitle: { fontFamily: sans, fontWeight: 600, fontSize: 17 },
-  dropHint: { fontFamily: mono, fontSize: 11, color: soft, letterSpacing: "0.5px" },
+  dropTitle: {
+    fontFamily: sans,
+    fontWeight: 600,
+    fontSize: 12,
+    letterSpacing: "0.08em",
+    textTransform: "uppercase",
+    lineHeight: "16px",
+    color: C.onSurface,
+  },
+  dropHint: {
+    fontFamily: mono,
+    fontSize: 12,
+    lineHeight: "16px",
+    color: C.onSurfaceVariant,
+    letterSpacing: "0",
+  },
 
-  status: { fontFamily: mono, fontSize: 12, marginBottom: 14, lineHeight: 1.5 },
+  // Status — label-caps style
+  status: {
+    fontFamily: sans,
+    fontSize: 12,
+    fontWeight: 600,
+    letterSpacing: "0.08em",
+    textTransform: "uppercase",
+    lineHeight: "16px",
+    marginBottom: 16,
+  },
 
+  // Chat panel — white surface on grey page (creates tonal depth)
   chat: {
-    border: `1.5px solid ${line}`, borderRadius: 12, background: "#fff",
-    display: "flex", flexDirection: "column", height: 480, overflow: "hidden",
+    border: `1px solid ${C.outlineVariant}`,
+    borderRadius: 0,
+    background: C.surface,
+    display: "flex",
+    flexDirection: "column",
+    height: 480,
+    overflow: "hidden",
   },
-  messages: { flex: 1, overflowY: "auto", padding: 16, display: "flex", flexDirection: "column", gap: 14 },
-  placeholder: { margin: "auto", color: soft, fontSize: 15 },
-  msg: { maxWidth: "86%", display: "flex", flexDirection: "column", gap: 3 },
-  who: { fontFamily: mono, fontSize: 9, letterSpacing: "1px", textTransform: "uppercase", color: soft },
-  bubble: { padding: "10px 14px", borderRadius: 10, fontSize: 15, lineHeight: 1.6, whiteSpace: "pre-wrap" },
-  bubbleUser: { background: ink, color: paper },
-  bubbleBot: { background: "#f1efe8", borderLeft: `3px solid ${teal}` },
-  bubbleErr: { background: "#fbe6e0", borderLeft: "3px solid #b0432a", color: "#8a3216", fontStyle: "italic" },
+  messages: {
+    flex: 1,
+    overflowY: "auto",
+    padding: "24px 24px 8px",
+    display: "flex",
+    flexDirection: "column",
+    gap: 0,
+  },
+  placeholder: {
+    margin: "auto",
+    fontFamily: serif,
+    fontStyle: "italic",
+    fontSize: 16,
+    lineHeight: "24px",
+    color: C.outline,
+  },
 
-  composer: { display: "flex", borderTop: `1.5px solid ${line}` },
-  composerInput: {
-    flex: 1, border: "none", outline: "none", padding: "13px 15px",
-    fontFamily: sans, fontSize: 15, background: "transparent", color: ink,
+  // Text-block message layout (not bubbles)
+  msgRow: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 4,
+    paddingBottom: 24,
+  },
+  who: {
+    fontFamily: sans,
+    fontSize: 12,
+    fontWeight: 600,
+    letterSpacing: "0.08em",
+    textTransform: "uppercase",
+    lineHeight: "16px",
+    color: C.outline,
+  },
+  textBlock: {
+    fontFamily: sans,
+    fontSize: 16,
+    lineHeight: "28px",
+    letterSpacing: "0.01em",
+    whiteSpace: "pre-wrap",
+    paddingLeft: 12,
+  },
+  blockUser: {
+    borderLeft: `2px solid ${C.ochre}`,
+    fontFamily: sans,
+    color: C.ink,
+  },
+  blockBot: {
+    borderLeft: "none",
+    fontFamily: serif,
+    fontSize: 16,
+    lineHeight: "28px",
+    color: C.onSurface,
+    paddingLeft: 0,
+  },
+  blockErr: {
+    borderLeft: `2px solid ${C.error}`,
+    color: C.onError,
+    fontStyle: "italic",
+  },
+
+  // Composer — bottom-border-only input handled via .composer-input CSS class
+  composer: {
+    display: "flex",
+    alignItems: "stretch",
+    borderTop: `1px solid ${C.outlineVariant}`,
   },
   askBtn: {
-    border: "none", background: ink, color: paper,
-    fontFamily: mono, fontSize: 13, padding: "0 22px", cursor: "pointer",
+    border: "none",
+    background: C.ochre,
+    color: "#ffffff",
+    fontFamily: sans,
+    fontSize: 12,
+    fontWeight: 600,
+    letterSpacing: "0.08em",
+    textTransform: "uppercase",
+    padding: "0 24px",
+    cursor: "pointer",
+    borderRadius: 0,
+    transition: "opacity 0.15s",
   },
 
-  footnote: { fontFamily: mono, fontSize: 11, color: soft, textAlign: "center", marginTop: 14 },
+  // Academic footnote — Courier Prime, small
+  footnote: {
+    fontFamily: mono,
+    fontSize: 12,
+    lineHeight: "20px",
+    color: C.onSurfaceVariant,
+    marginTop: 24,
+    letterSpacing: 0,
+  },
 };
