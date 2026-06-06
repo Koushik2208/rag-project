@@ -1,0 +1,17 @@
+{
+  "dependencies": {
+    "concurrently": "^10.0.3"
+  },
+  "name": "rag-project",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "devDependencies": {},
+  "scripts": {
+    "dev": "concurrently \"npm run dev --prefix frontend\" \"node --env-file=backend/.env backend/index.js\""
+},
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs"
+}
